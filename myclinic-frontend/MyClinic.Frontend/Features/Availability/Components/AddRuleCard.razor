@@ -1,0 +1,160 @@
+@using MyClinic.Frontend.Features.Availability.DTOs
+@using MyClinic.Frontend.Features.Availability.Services
+@using MyClinic.Frontend.Features.Common.Helpers
+@inject IAvailabilityRuleApiClient AvailabilityRuleApiClient
+
+<div class="patient-card p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dodaj regułę dostępności</h4>
+
+    <div class="mt-2">
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger py-2">@_error</div>
+        }
+    </div>
+    <dl class="row">
+        <dt class="col-sm-3">Dzień tygodnia</dt>
+        <dd class="col-sm-9">
+            <InputSelect class="form-control mb-1" @bind-Value="_day">
+                @foreach (var d in Enum.GetValues<DayOfWeek>())
+                {
+                    <option value="@d">@DayOfWeekExtensions.ToPolish(d)</option>
+                }
+            </InputSelect>
+        </dd>
+
+        <dt class="col-sm-3">Data od</dt>
+        <dd class="col-sm-9">
+            <InputDate TValue="DateOnly"
+                       Type="InputDateType.Date"
+                       class="form-control mb-1"
+                       @bind-Value="_dateStart"/>
+        </dd>
+
+        <dt class="col-sm-3">Data do</dt>
+        <dd class="col-sm-9">
+            <InputDate TValue="DateOnly"
+                       Type="InputDateType.Date"
+                       class="form-control mb-1"
+                       @bind-Value="_dateEnd"/>
+        </dd>
+
+        <dt class="col-sm-3">Godzina od</dt>
+        <dd class="col-sm-9">
+            <InputDate TValue="TimeOnly?"
+                       Type="InputDateType.Time"
+                       class="form-control mb-1"
+                       @bind-Value="_timeStart"/>
+        </dd>
+
+        <dt class="col-sm-3">Godzina do</dt>
+        <dd class="col-sm-9">
+            <InputDate TValue="TimeOnly?"
+                       Type="InputDateType.Time"
+                       class="form-control mb-1"
+                       @bind-Value="_timeEnd"/>
+        </dd>
+
+        <dt class="col-sm-3">Czas wizyty</dt>
+        <dd class="col-sm-9">
+            <InputNumber TValue="int"
+                         class="form-control mb-1"
+                         @bind-Value="_slots"/>
+        </dd>
+    </dl>
+
+    <button class="btn btn-outline-primary btn-sm"
+            disabled="@_saving"
+            @onclick="Save">
+        Zapisz
+    </button>
+
+    <button class="btn btn-outline-secondary btn-sm ms-2"
+            disabled="@_saving"
+            @onclick="CloseCard">
+        Zamknij
+    </button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid DoctorId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnRuleAdded { get; set; }
+
+    private bool _saving;
+    private string? _error = null;
+
+    private DayOfWeek _day = DayOfWeek.Monday;
+
+    private DateOnly _dateStart = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _dateEnd = DateOnly.FromDateTime(DateTime.Today);
+
+    private TimeOnly? _timeStart = new(8, 0);
+    private TimeOnly? _timeEnd = new(16, 0);
+
+    int _slots = 0;
+
+    private async Task Save()
+    {
+        _error = null;
+
+        if (_dateEnd < _dateStart)
+        {
+            _error = "Data końcowa nie może być wcześniejsza niż początkowa.";
+            return;
+        }
+
+        if (_timeStart is null)
+        {
+            _error = "Godzina początkowa jest wymagana.";
+            return;
+        }
+
+        if (_timeEnd is null)
+        {
+            _error = "Godzina końcowa jest wymagana.";
+            return;
+        }
+
+        if (_timeEnd <= _timeStart)
+        {
+            _error = "Godzina końcowa musi być późniejsza niż początkowa.";
+            return;
+        }
+
+        if (_slots <= 0)
+        {
+            _error = "Czas wizyty nie może być mniejszy bądź równy 0.";
+            return;
+        }
+
+        var dto = new AvailabilityRuleCreateDto(
+            Slots: _slots,
+            Day: _day,
+            StartDate: _dateStart,
+            EndDate: _dateEnd,
+            StartTime: _timeStart.Value,
+            EndTime: _timeEnd.Value
+        );
+
+        _saving = true;
+        try
+        {
+            await AvailabilityRuleApiClient.CreateRuleAsync(DoctorId, dto);
+
+            await OnRuleAdded.InvokeAsync();
+            await CloseCard();
+        }
+        catch
+        {
+            _error = "Nie udało się zapisać reguły.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private Task CloseCard() => OnClose.InvokeAsync();
+}

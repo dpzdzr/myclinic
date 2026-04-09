@@ -1,0 +1,96 @@
+@using MyClinic.Frontend.Features.Doctors.DTOs
+@inject NavigationManager Navigation
+
+<div class="patient-card p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dane lekarza</h4>
+
+    @if (Doctor is null)
+    {
+        <p><em>Brak danych lekarza.</em></p>
+    }
+    else
+    {
+        <dl class="row">
+            <dt class="col-sm-3">Tytuł</dt>
+            <dd class="col-sm-9">
+                @Doctor.Title
+            </dd>
+            <dt class="col-sm-3">Imię</dt>
+            <dd class="col-sm-9">
+                @Doctor.FirstName
+            </dd>
+            <dt class="col-sm-3">Drugie imię</dt>
+            <dd class="col-sm-9">
+                @if (!string.IsNullOrWhiteSpace(Doctor.SecondName))
+                {
+                    @Doctor.SecondName
+                }
+                else
+                {
+                    @("-")
+                }
+            </dd>
+            <dt class="col-sm-3">Nazwisko</dt>
+            <dd class="col-sm-9">
+                @Doctor.LastName
+            </dd>
+            <dt class="col-sm-3">Nr licencji</dt>
+            <dd class="col-sm-9">
+                @Doctor.LicenseNumber
+            </dd>
+            <dt class="col-sm-3">Specjalizacje</dt>
+            <dd class="col-sm-9">
+                @foreach (var s in Doctor.Specialization)
+                {
+                    @s.Name<br/>
+                }
+            </dd>
+        </dl>
+
+        <div class="mt-2">
+            <button class="btn btn-outline-primary btn-sm ms" @onclick="CloseCard">
+                Zamknij
+            </button>
+            <button class="btn btn-outline-primary btn-sm ms-2" @onclick="GoToAvailability">
+                Dostępność
+            </button>
+            <button class="btn btn-outline-primary btn-sm ms-2" @onclick="AddSpecialization">
+                Dodaj specjalizację
+            </button>
+            <button class="btn btn-outline-primary btn-sm ms-2" @onclick="RemoveSpecialization">
+                Usuń specjalizację
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public DoctorResponse? Doctor { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnAddSpecialization { get; set; }
+    [Parameter] public EventCallback OnRemoveSpecialization { get; set; }
+    [Parameter] public EventCallback<DoctorResponse> DoctorChanged { get; set; }
+
+    private async Task AddSpecialization()
+    {
+        await OnAddSpecialization.InvokeAsync();
+    }
+
+    private async Task RemoveSpecialization()
+    {
+        await OnRemoveSpecialization.InvokeAsync();
+    }
+
+    private async Task CloseCard()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    private void GoToAvailability()
+    {
+        if (Doctor is null) return;
+
+        Navigation.NavigateTo($"/doctors/{Doctor.Id}/availability");
+    }
+
+}

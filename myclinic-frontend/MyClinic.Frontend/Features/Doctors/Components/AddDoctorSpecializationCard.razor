@@ -1,0 +1,78 @@
+@using MyClinic.Frontend.Features.Doctors.DTOs
+@using MyClinic.Frontend.Features.Doctors.Services
+@using MyClinic.Frontend.Features.Specializations.DTOs
+@using MyClinic.Frontend.Features.Specializations.Services
+@inject ISpecializationApiClient SpecializationApiClient
+@inject IDoctorApiClient DoctorApiClient
+
+<div class="patient-card p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dodaj specjalizację</h4>
+    
+    @if(!_loading)
+    {
+        <select class="form-select" @bind="_selectedId">
+            <option value="">-- wybierz --</option>
+            @foreach (var s in _specializations)
+            {
+                <option value="@s.Id">@s.Name</option>
+            }
+        </select>
+        
+        <div class="mt-2">
+            <button class="btn btn-outline-primary btn-sm ms" @onclick="Add">
+                Dodaj 
+            </button>
+            <button class="btn btn-outline-primary btn-sm ms" @onclick="Close">
+                Anuluj
+            </button>
+        </div>
+    }
+    
+</div>
+
+@code {
+    [Parameter] public DoctorResponse Doctor { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnAdded { get; set; }
+
+    private bool _loading = true;
+
+    private List<SpecializationResponse> _specializations = [];
+    private Guid? _selectedId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await ReloadSpecializations();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ReloadSpecializations()
+    {
+        var items = (await SpecializationApiClient.GetAsync(1, 100)).Items;
+        var existingIds = Doctor.Specialization.Select(s => s.Id).ToHashSet();
+        _specializations = items
+            .Where(s => !existingIds.Contains(s.Id))
+            .ToList();
+    }
+
+    private async Task Close()
+    {
+       await OnClose.InvokeAsync();
+    }
+
+    private async Task Add()
+    {
+        if (_selectedId is not Guid specializationId) return;
+
+        var request = new AddSpecializationRequest(specializationId);
+        await DoctorApiClient.AddSpecializationAsync(Doctor.Id, request);
+        await OnAdded.InvokeAsync();
+    }
+
+}

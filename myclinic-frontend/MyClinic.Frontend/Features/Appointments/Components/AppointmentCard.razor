@@ -1,0 +1,190 @@
+@using MyClinic.Frontend.Features.Appointments.DTOs
+@using MyClinic.Frontend.Features.Appointments.Helpers
+@using MyClinic.Frontend.Features.Appointments.Services
+@inject IAppointmentApiClient ApptApiClient
+
+<div class="p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dane wizyty</h4>
+
+    @if (Appt is null)
+    {
+        <p><em>Brak danych wizyty do wyświetlenia.</em></p>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-danger py-2">@_error</div>
+        }
+
+        <dl class="row">
+            <dt class="col-sm-3">Lekarz</dt>
+            <dd class="col-sm-9">
+                @DoctorFullName
+            </dd>
+
+            <dt class="col-sm-3">Pacjent</dt>
+            <dd class="col-sm-9">
+                @PatientFullName
+            </dd>
+
+            <dt class="col-sm-3">PESEL</dt>
+            <dd class="col-sm-9">
+                @Appt.Patient.Pesel
+            </dd>
+
+            <dt class="col-sm-3">Data</dt>
+            <dd class="col-sm-9">
+                @Appt.Start.ToString("dd.MM.yyyy")
+            </dd>
+
+            <dt class="col-sm-3">Data</dt>
+            <dd class="col-sm-9">
+                @Appt.Start.ToString("HH:mm") - @Appt.End.ToString("HH:mm")
+            </dd>
+
+            <dt class="col-sm-3">Status</dt>
+            <dd class="col-sm-9">
+                @if (_isEditing)
+                {
+                    <InputSelect class="form-select form-select-sm"
+                                 @bind-Value="_status">
+                        @foreach (var status in Enum.GetValues<AppointmentStatus>())
+                        {
+                            <option value="@status">
+                                @AppointmentStatusMapper.ToPolish(status)
+                            </option>
+                        }
+                    </InputSelect>
+                }
+                else
+                {
+                    @AppointmentStatusMapper.ToPolish(AppointmentStatusMapper.FromApiString(Appt.Status))
+                }
+            </dd>
+
+            <dt class="col-sm-3">Zalecenia</dt>
+            <dd class="col-sm-9">
+                @if (_isEditing)
+                {
+                    <InputTextArea class="form-control"
+                                   rows="6"
+                                   style="white-space: pre-wrap;"
+                                   @bind-Value="_prescription"/>
+                }
+                else
+                {
+                    <div class="border ps-3 py-2 bg-light rounded"
+                         style="white-space: pre-wrap; overflow-wrap: anywhere;">
+                        @(string.IsNullOrWhiteSpace(Appt?.Prescription)
+                            ? "Brak."
+                            : Appt!.Prescription)
+                    </div>
+                }
+            </dd>
+
+
+        </dl>
+
+        <div class="mt-4">
+            <button class="btn btn-outline-primary btn-sm" @onclick="CloseCard">
+                Zamknij
+            </button>
+            <button class="btn btn-outline-secondary btn-sm ms-2" @onclick="ChangeEditState">
+                @(_isEditing ? "Anuluj" : "Edytuj")
+            </button>
+            @if (_isEditing)
+            {
+                <button class="btn btn-outline-success btn-sm ms-2" @onclick="SaveChangesAsync">
+                    Zapisz
+                </button>
+            }
+        </div>
+    }
+
+
+</div>
+
+@code {
+    [Parameter] public AppointmentDetailsResponse? Appt { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<AppointmentDetailsResponse> ApptChanged { get; set; }
+
+    private bool _isEditing = false;
+    private string _prescription = string.Empty;
+    private AppointmentStatus _status;
+    private string? _error = null;
+
+    protected override void OnParametersSet()
+    {
+        if (Appt is null) return;
+
+        _isEditing = false;
+        _prescription = Appt.Prescription ?? string.Empty;
+        _status = AppointmentStatusMapper.FromApiString(Appt.Status);
+    }
+
+    private string DoctorFullName =>
+        Appt?.Doctor == null
+            ? string.Empty
+            : $"{Appt.Doctor.Title} {Appt.Doctor.FirstName} {Appt.Doctor.LastName}";
+
+    private string PatientFullName =>
+        Appt?.Patient == null
+            ? string.Empty
+            : $"{Appt.Patient.FirstName} {Appt.Patient.LastName}";
+
+    private async Task CloseCard()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    private void ChangeEditState() => _isEditing = !_isEditing;
+
+    private async Task SaveChangesAsync()
+    {
+        if (Appt is null) return;
+
+        var prescriptionChanged = !string.Equals(Appt.Prescription ?? "", _prescription, StringComparison.Ordinal);
+        var statusChanged = Appt.Status != AppointmentStatusMapper.ToApiString(_status);
+
+        if (!prescriptionChanged && !statusChanged)
+        {
+            _isEditing = false;
+            return;
+        }
+
+        try
+        {
+            using var cts = new CancellationTokenSource();
+
+            if (prescriptionChanged)
+            {
+                var request = new ChangeAppointmentPrescriptionRequest(_prescription);
+                await ApptApiClient.UpdateAppointmentPrescription(Appt.Id, request, cts.Token);
+            }
+
+            if (statusChanged)
+            {
+                var request = new ChangeAppointmentStatusRequest(AppointmentStatusMapper.ToApiString(_status));
+                await ApptApiClient.UpdateAppointmentStatus(Appt.Id, request, cts.Token);
+            }
+
+            var updated = Appt with
+            {
+                Prescription = _prescription, 
+                Status = AppointmentStatusMapper.ToApiString(_status)
+            };
+            Appt = updated;
+            await ApptChanged.InvokeAsync(updated);
+        }
+        catch
+        {
+            _error = "Błąd.";
+        }
+        finally
+        {
+            _isEditing = false;
+        }
+    }
+}

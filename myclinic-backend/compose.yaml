@@ -1,0 +1,72 @@
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER} 
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD} 
+    volumes:
+      - local_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U myclinic -d myclinic"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  migrator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrator
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - "--connection"
+      - "${DB_CONN}"
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: final
+    environment:
+      ConnectionStrings__Default: "${DB_CONN}"
+      ASPNETCORE_URLS: "http://+:8080"
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT} 
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: ../myclinic-frontend
+      dockerfile: Dockerfile
+    volumes:
+      - frontend_static:/srv
+    command: ["sh", "-c", "rm -rf /srv/* && cp -r /site/wwwroot/* /srv/"]
+    restart: "no"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - frontend_static:/srv
+    depends_on:
+      - api
+      - frontend
+
+    
+volumes:
+  local_pgdata:
+  frontend_static:
+  caddy_data:
+  caddy_config:

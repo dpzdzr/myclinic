@@ -1,0 +1,47 @@
+@using MyClinic.Frontend.Features.Specializations.DTOs
+@using MyClinic.Frontend.Features.Specializations.Services
+@inject ISpecializationApiClient SpecializationApiClient
+
+<div class="p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dodaj specjalizację</h4>
+    
+    <div class="mt-2">
+        
+        <dl class="row">
+            <dt class="col-sm-3">Nazwa</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_name"/>
+            </dd>
+        </dl>
+        
+        <button class="btn btn-outline-primary btn-sm" @onclick="SaveSpecialization">
+            Zapisz 
+        </button>
+        
+        <button class="btn btn-outline-primary btn-sm" @onclick="CloseCard">
+            Zamknij
+        </button>
+        
+    </div>
+    
+</div>
+
+@code {
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+    [Parameter] 
+    public EventCallback SpecializationAdded { get; set; }
+
+    private string _name = string.Empty;
+
+    private async Task CloseCard() => await OnClose.InvokeAsync();
+
+    private async Task SaveSpecialization()
+    {
+        var specialization = new CreateSpecializationRequest(_name);
+        var result = await SpecializationApiClient.CreateAsync(specialization);
+
+        await SpecializationAdded.InvokeAsync();
+        await CloseCard();
+    }
+}

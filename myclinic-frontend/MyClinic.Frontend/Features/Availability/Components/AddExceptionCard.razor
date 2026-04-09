@@ -1,0 +1,146 @@
+@using MyClinic.Frontend.Features.Availability.DTOs
+@using MyClinic.Frontend.Features.Availability.Services
+@using MyClinic.Frontend.Features.Common.Helpers
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAvailabilityExceptionApiClient AvailabilityExceptionApiClient
+
+<div class="patient-card p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dodaj wyjątek dostępności</h4>
+
+    <div class="mt-2">
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger py-2">@_error</div>
+        }
+
+        <dl class="row">
+            <dt class="col-sm-3">Dzień tygodnia</dt>
+            <dd class="col-sm-9">
+                <InputSelect class="form-control mb-1" @bind-Value="_day">
+                    @foreach (var d in Enum.GetValues<DayOfWeek>())
+                    {
+                        <option value="@d">@DayOfWeekExtensions.ToPolish(d)</option>
+                    }
+                </InputSelect>
+            </dd>
+
+            <dt class="col-sm-3">Data od</dt>
+            <dd class="col-sm-9">
+                <InputDate TValue="DateOnly"
+                           Type="InputDateType.Date"
+                           class="form-control mb-1"
+                           @bind-Value="_dateStart" />
+            </dd>
+
+            <dt class="col-sm-3">Data do</dt>
+            <dd class="col-sm-9">
+                <InputDate TValue="DateOnly"
+                           Type="InputDateType.Date"
+                           class="form-control mb-1"
+                           @bind-Value="_dateEnd" />
+            </dd>
+
+            <dt class="col-sm-3">Godzina od</dt>
+            <dd class="col-sm-9">
+                <InputDate TValue="TimeOnly?"
+                           Type="InputDateType.Time"
+                           class="form-control mb-1"
+                           @bind-Value="_timeStart" />
+            </dd>
+
+            <dt class="col-sm-3">Godzina do</dt>
+            <dd class="col-sm-9">
+                <InputDate TValue="TimeOnly?"
+                           Type="InputDateType.Time"
+                           class="form-control mb-1"
+                           @bind-Value="_timeEnd" />
+            </dd>
+        </dl>
+
+        <button class="btn btn-outline-primary btn-sm"
+                disabled="@_saving"
+                @onclick="Save">
+            Zapisz
+        </button>
+
+        <button class="btn btn-outline-secondary btn-sm ms-2"
+                disabled="@_saving"
+                @onclick="CloseCard">
+            Zamknij
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid DoctorId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnExceptionAdded { get; set; }
+
+    private bool _saving;
+    private string? _error;
+
+    private DayOfWeek _day = DayOfWeek.Monday;
+    
+    private DateOnly _dateStart = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _dateEnd   = DateOnly.FromDateTime(DateTime.Today);
+    
+    private TimeOnly? _timeStart = new(8, 0);
+    private TimeOnly? _timeEnd   = new(16, 0);
+
+    private async Task Save()
+    {
+        _error = null;
+
+        if (_dateEnd < _dateStart)
+        {
+            _error = "Data końcowa nie może być wcześniejsza niż początkowa.";
+            return;
+        }
+
+        if (_timeStart is null)
+        {
+            _error = "Godzina początkowa jest wymagana.";
+            return;
+        }
+
+        if (_timeEnd is null)
+        {
+            _error = "Godzina końcowa jest wymagana.";
+            return;
+        }
+
+        if (_timeEnd <= _timeStart)
+        {
+            _error = "Godzina końcowa musi być późniejsza niż początkowa.";
+            return;
+        }
+
+        var dto = new AvailabilityExceptionCreateDto(
+            Day: _day,
+            DateStart: _dateStart,
+            DateEnd: _dateEnd,
+            TimeStart: _timeStart.Value,
+            TimeEnd: _timeEnd.Value
+        );
+
+        _saving = true;
+        try
+        {
+            await AvailabilityExceptionApiClient.CreateExceptionAsync(DoctorId, dto);
+
+            await OnExceptionAdded.InvokeAsync();
+            await CloseCard();
+        }
+        catch
+        {
+            _error = "Nie udało się zapisać wyjątku.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private Task CloseCard() => OnClose.InvokeAsync();
+}

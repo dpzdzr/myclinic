@@ -1,0 +1,260 @@
+@page "/doctors/{DoctorId:guid}/availability"
+@using MyClinic.Frontend.Features.Availability.DTOs
+@using MyClinic.Frontend.Features.Availability.Services
+@using MyClinic.Frontend.Features.Common.Pagination
+@using MyClinic.Frontend.Features.Doctors.DTOs
+@using MyClinic.Frontend.Features.Doctors.Services
+@inject IAvailabilityRuleApiClient AvailabilityRuleApiClient
+@inject IAvailabilityExceptionApiClient AvailabilityExceptionApiClient
+@inject IDoctorApiClient DoctorApiClient
+
+<h3 class="mb-1">Dostępność lekarza</h3>
+
+@if (_doctor is not null)
+{
+    <h5 class="text-muted mb-3">
+        @_doctor.Title @_doctor.FirstName @_doctor.LastName
+    </h5>
+}
+
+@switch (_addCard)
+{
+    case AddCard.AddExceptionCard:
+        <div>
+            <AddExceptionCard DoctorId="DoctorId"
+                              OnClose="CloseAddCard"
+                              OnExceptionAdded="Reload"/>
+        </div>
+        break;
+
+    case AddCard.AddRuleCard:
+        <div>
+            <AddRuleCard DoctorId="DoctorId"
+                         OnClose="CloseAddCard"
+                         OnRuleAdded="Reload"/>
+        </div>
+        break;
+
+    case AddCard.None:
+    default:
+        break;
+}
+
+<ul class="nav nav-tabs">
+    <li class="nav-item">
+        <button class="nav-link @(ActiveTab == Tab.Rules ? "active" : "")" @onclick="() => SetTab(Tab.Rules)">
+            Reguły
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(ActiveTab == Tab.Exceptions ? "active" : "")" @onclick="() => SetTab(Tab.Exceptions)">
+            Wyjątki
+        </button>
+    </li>
+</ul>
+
+<div class="border border-top-0 rounded-bottom p-3">
+    @switch (ActiveTab)
+    {
+        case Tab.Rules:
+            <RulesPanel Rules="_rules"
+                        SelectedRule="_selectedRule"
+                        OnRuleSelected="SelectRule">
+                <Footer>
+                    <div class="d-flex mt-3">
+                        <button class="btn btn-primary"
+                                @onclick="OpenAddRuleCard">
+                            Dodaj
+                        </button>
+
+                        <button class="btn btn-primary ms-3"
+                                disabled="@(_selectedRule is null)"
+                                @onclick="UnselectRule">
+                            Anuluj
+                        </button>
+
+                        <button class="btn btn-danger ms-3"
+                                disabled="@(_selectedRule is null)">
+                            Usuń
+                        </button>
+                    </div>
+
+                    @if (_rulesPager.TotalPages > 1)
+                    {
+                        <div class="d-flex justify-content-between align-items-center mt-3">
+                            <div>Wyświetlono @(_rules.Count) z @_rulesPager.TotalCount reguł.</div>
+
+                            <Pagination CurrentPage="_rulesPager.Page"
+                                        TotalPages="_rulesPager.TotalPages"
+                                        OnPageChanged="HandleRulesPageChanged"/>
+                        </div>
+                    }
+                </Footer>
+            </RulesPanel>
+
+            break;
+
+        case Tab.Exceptions:
+            <ExceptionsPanel Exceptions="_exceptions"
+                             SelectedException="_selectedException"
+                             OnExceptionSelected="SelectException">
+                <Footer>
+                    <div class="d-flex mt-3">
+                        <button class="btn btn-primary"
+                                @onclick="OpenAddExceptionCard">
+                            Dodaj
+                        </button>
+
+                        <button class="btn btn-primary ms-3"
+                                disabled="@(_selectedException is null)"
+                                @onclick="UnselectException">
+                            Anuluj
+                        </button>
+
+                        <button class="btn btn-danger ms-3"
+                                disabled="@(_selectedException is null)">
+                            Usuń
+                        </button>
+                    </div>
+
+                    @if (_exceptionsPager.TotalPages > 1)
+                    {
+                        <div class="d-flex justify-content-between align-items-center mt-3">
+                            <div>Wyświetlono @(_exceptions.Count) z @_exceptionsPager.TotalCount wyjątków.</div>
+
+                            <Pagination CurrentPage="_exceptionsPager.Page"
+                                        TotalPages="_exceptionsPager.TotalPages"
+                                        OnPageChanged="HandleExceptionsPageChanged"/>
+                        </div>
+                    }
+                </Footer>
+            </ExceptionsPanel>
+
+            break;
+    }
+</div>
+
+@code {
+    [Parameter] public Guid DoctorId { get; set; }
+    private DoctorResponse? _doctor;
+
+    private bool _loading;
+
+    private AddCard _addCard = AddCard.None;
+    private void OpenAddExceptionCard() => _addCard = AddCard.AddExceptionCard;
+    private void OpenAddRuleCard() => _addCard = AddCard.AddRuleCard;
+    private void CloseAddCard() => _addCard = AddCard.None;
+
+    private readonly PagedQuery _rulesPager = new();
+    private readonly PagedQuery _exceptionsPager = new();
+
+    private IReadOnlyList<AvailabilityRuleDto> _rules = [];
+    private IReadOnlyList<AvailabilityExceptionDto> _exceptions = [];
+
+    private AvailabilityRuleDto? _selectedRule = null;
+    private AvailabilityExceptionDto? _selectedException = null;
+
+
+    private Tab ActiveTab { get; set; } = Tab.Rules;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Reload();
+    }
+
+    private async Task LoadRulesAsync(CancellationToken ct)
+    {
+        var result = await AvailabilityRuleApiClient.GetRulesAsync(
+            DoctorId,
+            _rulesPager.Page,
+            _rulesPager.PageSize,
+            null, null, null, null,
+            ct);
+
+        _rules = result.Items;
+        _rulesPager.SetTotal(result.TotalCount);
+    }
+
+    private async Task LoadExceptionsAsync(CancellationToken ct)
+    {
+        var result = await AvailabilityExceptionApiClient.GetExceptionsAsync(
+            DoctorId,
+            _exceptionsPager.Page,
+            _exceptionsPager.PageSize,
+            null, null, null, true,
+            ct);
+
+        _exceptions = result.Items;
+        _exceptionsPager.SetTotal(result.TotalCount);
+    }
+
+    private async Task Reload()
+    {
+        _loading = true;
+
+        try
+        {
+            using var cts = new CancellationTokenSource();
+
+            var doctorTask = DoctorApiClient.GetDoctorByIdAsync(DoctorId, cts.Token);
+
+            var tabTask = ActiveTab switch
+            {
+                Tab.Rules => LoadRulesAsync(cts.Token),
+                Tab.Exceptions => LoadExceptionsAsync(cts.Token),
+                _ => Task.CompletedTask
+            };
+
+            await Task.WhenAll(doctorTask, tabTask);
+            _doctor = await doctorTask;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task HandleRulesPageChanged(int page)
+    {
+        _rulesPager.Page = page;
+        await Reload();
+    }
+
+    private async Task HandleExceptionsPageChanged(int page)
+    {
+        _exceptionsPager.Page = page;
+        await Reload();
+    }
+
+    private async Task SetTab(Tab tab)
+    {
+        if (ActiveTab == tab) return;
+
+        ActiveTab = tab;
+
+        if (tab == Tab.Rules) _rulesPager.Reset();
+        if (tab == Tab.Exceptions) _exceptionsPager.Reset();
+
+        await Reload();
+    }
+
+    private void SelectException(AvailabilityExceptionDto exception) => _selectedException = exception;
+    private void UnselectException() => _selectedException = null;
+
+    private void SelectRule(AvailabilityRuleDto rule) => _selectedRule = rule;
+    private void UnselectRule() => _selectedRule = null;
+
+    private enum Tab
+    {
+        Rules,
+        Exceptions
+    }
+
+    private enum AddCard
+    {
+        None,
+        AddRuleCard,
+        AddExceptionCard
+    }
+
+}

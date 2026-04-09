@@ -1,0 +1,234 @@
+@page "/doctors"
+@using MyClinic.Frontend.Features.Common.Pagination
+@using MyClinic.Frontend.Features.Doctors.Components
+@using MyClinic.Frontend.Features.Doctors.DTOs
+@using MyClinic.Frontend.Features.Doctors.Services
+@inject IDoctorApiClient DoctorApiClient
+
+<PageTitle>Lekarze</PageTitle>
+
+<h3 class="mb-3">
+   Lekarze 
+</h3>
+
+@if (_selectedDoctor is not null)
+{   
+    <div class="row g-3 mb-3">
+        <div class="col-12 @(_sideCard != SideCard.None ? "col-lg-6" : "col-lg-12")">
+            <DoctorCard Doctor="_selectedDoctor"
+                        OnAddSpecialization="OpenAddSpecialization"
+                        OnRemoveSpecialization="OpenRemoveSpecialization"
+                        OnClose="ClearSelectedDoctor"/>
+        </div>
+
+        @switch (_sideCard)
+        {
+            case SideCard.AddSpecialization:
+                <div class="col-12 col-lg-6">
+                    <AddDoctorSpecializationCard Doctor="_selectedDoctor" 
+                                           OnClose="CloseCard" 
+                                           OnAdded="OnSpecializationModified"/>
+                </div>
+                break;
+                
+            case SideCard.RemoveSpecialization:
+                <div class="col-12 col-lg-6">
+                    <RemoveDoctorSpecializationCard Doctor="_selectedDoctor" 
+                                           OnClose="CloseCard" 
+                                           OnRemoved="OnSpecializationModified"/>
+                </div>
+                break;
+                
+            case SideCard.None:
+            default:
+                break;
+        }
+
+    </div>
+}
+@if (_isAdding)
+{
+    <AddDoctorCard OnClose="DeactivateAdding" 
+                   DoctorAdded="OnDoctorAdded"/>
+}
+
+<div class="d-flex mb-4">
+    <input class="form-control"
+           placeholder="Szukaj po imieniu, nazwisku lub numerze licencji"
+           @bind="_search"
+           @bind:event="oninput"/>
+
+    <button class="btn btn-primary ms-3"
+            @onclick="SearchDoctors">
+        Szukaj
+    </button>
+    
+    <button class="btn btn-primary ms-3"
+            @onclick="ClearSearch">
+        Wyczyść 
+    </button>
+    
+    <button class="btn btn-primary ms-3"
+            @onclick="ActivateAdding">
+        Dodaj
+    </button>
+</div>
+
+@if(_doctors.Count > 0)
+{   
+    <div class="table-responsive rounded border">
+        <table class="table table-striped table-hover mb-0">
+            <thead>
+            <tr>
+                <th>Tytuł</th>
+                <th>Imię</th>
+                <th>Drugie imię</th>
+                <th>Nazwisko</th>
+                <th>Numer licencji</th>
+                <th>Specjalizacje</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var d in _doctors)
+            {
+                <tr @onclick="@(() => SelectDoctor(d))"
+                    class=@(_selectedDoctor == d ? "table-success" : "")
+                    style="cursor: pointer;">
+                    <td>@d.Title</td>
+                    <td>@d.FirstName</td>
+                    <td>@(string.IsNullOrWhiteSpace(d.SecondName) ? "-" : d.SecondName)</td>
+                    <td>@d.LastName</td>
+                    <td>@d.LicenseNumber</td>
+                    <td>
+                        @foreach (var s in d.Specialization)
+                        {
+                            @s.Name<br />
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (_doctors.Count > 0)
+    {
+        <div class="d-flex justify-content-between align-items-center mt-3">
+            <div>
+                Wyświetlono @(_doctors.Count) z @_pager.TotalCount lekarzy.
+            </div>
+            
+            <Pagination CurrentPage="_pager.Page"
+                        TotalPages="_pager.TotalPages"
+                        OnPageChanged="HandlePageChanged"/>
+            
+        </div>
+    } 
+}
+else if (!_isLoading)
+{
+    <p>Brak lekarzy.</p>
+}
+    
+
+@code {
+    private List<DoctorResponse> _doctors = [];
+    private bool _isLoading = true;
+    private bool _isAdding = false;
+
+    private DoctorResponse? _selectedDoctor;
+    private string? _search = string.Empty;
+
+    private readonly PagedQuery _pager = new();
+
+    private enum SideCard
+    {
+        None,
+        AddSpecialization,
+        RemoveSpecialization
+    }
+    private SideCard _sideCard = SideCard.None;
+    private void OpenAddSpecialization() => _sideCard = SideCard.AddSpecialization;
+    private void OpenRemoveSpecialization() => _sideCard = SideCard.RemoveSpecialization;
+    private void CloseCard() => _sideCard = SideCard.None;
+
+    private async Task OnSpecializationModified()
+    {
+        _sideCard = SideCard.None;
+        
+        var selectedId = _selectedDoctor?.Id;
+        await LoadDoctorsAsync();
+
+        if (selectedId is not null)
+            _selectedDoctor = _doctors.FirstOrDefault(d => d.Id == selectedId);
+    }
+    
+    
+   protected override async Task OnInitializedAsync()
+   {
+       await LoadDoctorsAsync();
+   }
+
+   private async Task ClearSearch()
+   {
+       _search = string.Empty;
+       await SearchDoctors();
+   }
+
+   private async Task SearchDoctors()
+   {
+       _pager.Reset();
+       await LoadDoctorsAsync();
+   }
+
+   private void ClearSelectedDoctor()
+   {
+       _selectedDoctor = null;
+   }
+
+   private void SelectDoctor(DoctorResponse doctor)
+   {
+       _isAdding = false;
+       _sideCard = SideCard.None;
+       _selectedDoctor = doctor;
+   }
+
+   private void ActivateAdding()
+   {
+       _selectedDoctor = null;
+       _isAdding = true;
+   }
+
+   private async Task HandlePageChanged(int page)
+   {
+       _pager.Page = page;
+       await LoadDoctorsAsync();
+   }
+
+   private async Task OnDoctorAdded()
+   {
+       await LoadDoctorsAsync();
+   }
+   
+   private async Task LoadDoctorsAsync()
+   {
+       _isLoading = true;
+       _selectedDoctor = null;
+
+       try
+       {
+           var result = await DoctorApiClient.GetDoctorsAsync(_pager.Page, _pager.PageSize, _search);
+           _doctors = result.Items;
+           _pager.SetTotal(result.TotalCount);
+       }
+       finally
+       {
+           _isLoading = false;
+       }
+   }
+
+   private void DeactivateAdding()
+   {
+       _isAdding = false;
+   }
+
+}

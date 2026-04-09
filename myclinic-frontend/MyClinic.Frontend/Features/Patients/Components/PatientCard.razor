@@ -1,0 +1,220 @@
+@using MyClinic.Frontend.Features.Patients.DTOs
+@inject IPatientApiClient ApiClient
+
+<div class="patient-card p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dane pacjenta</h4>
+
+    @if (Patient is null)
+    {
+        <p><em>Brak danych pacjenta.</em></p>
+    }
+    else
+    {
+        <dl class="row">
+            <dt class="col-sm-3">Imię</dt>
+            <dd class="col-sm-9">
+                @if (_isEditing)
+                {
+                    <InputText class="form-control mb-1" @bind-Value="_firstName" />
+                }
+                else
+                {
+                    @Patient.FirstName
+                }
+            </dd>
+            
+            <dt class="col-sm-3">Drugie imię</dt>
+            <dd class="col-sm-9">
+                @if (_isEditing)
+                {
+                    <InputText class="form-control mb-1" @bind-Value="_secondName" />
+                }
+                else
+                {
+                    @if (!string.IsNullOrWhiteSpace(Patient.SecondName))
+                    {
+                        @Patient.SecondName;
+                    }
+                    else
+                    {
+                        @("-")
+                    }
+                }
+            </dd>
+            
+            <dt class="col-sm-3">Nazwisko</dt>
+            <dd class="col-sm-9">
+                @if (_isEditing)
+                {
+                    <InputText class="form-control mb-1" @bind-Value="_lastName" />
+                }
+                else
+                {
+                    @Patient.LastName
+                }
+            </dd>
+            
+            <dt class="col-sm-3">PESEL</dt>
+            <dd class="col-sm-9">
+                @Patient.Pesel
+            </dd>
+
+            <dt class="col-sm-3">Data urodzenia</dt>
+            <dd class="col-sm-9">@Patient.DateOfBirth.ToString("yyyy-MM-dd")</dd>
+            
+            <dt class="col-sm-3">Ulica</dt>
+            <dd class="col-sm-9">
+                @if (_isEditing)
+                {
+                    <InputText class="form-control mb-1" @bind-Value="_street"/>
+                }
+                else
+                {
+                    @Patient.Street
+                }
+            </dd> 
+            
+            <dt class="col-sm-3">Nr domu</dt>
+            <dd class="col-sm-9">
+                @if (_isEditing)
+                {
+                    <InputText class="form-control mb-1" @bind-Value="_houseNumber"/>
+                }
+                else
+                {
+                    @Patient.HouseNumber
+                }
+            </dd> 
+            
+            <dt class="col-sm-3">Nr mieszkania</dt>
+            <dd class="col-sm-9">
+                @if (_isEditing)
+                {
+                    <InputText class="form-control mb-1" @bind-Value="_apartmentNumber"/>
+                }
+                else
+                {
+                    @(Patient.ApartmentNumber ?? "-")
+                }
+            </dd>
+            
+            <dt class="col-sm-3">Kod pocztowy</dt>
+            <dd class="col-sm-9">
+                @Patient.PostalCode.Code 
+            </dd>
+            <dt class="col-sm-3">Miasto</dt>
+            <dd class="col-sm-9">
+                @Patient.PostalCode.City
+            </dd>
+        </dl>
+        
+        <div class="mt-2">
+            <button class="btn btn-outline-primary btn-sm" @onclick="CloseCard">
+                Zamknij
+            </button>
+            <button class="btn btn-outline-primary btn-sm ms-2" @onclick="ChangeEditState">
+                @(_isEditing? "Anuluj" : "Edytuj")
+            </button>
+            @if (_isEditing)
+            {
+                <button class="btn btn-outline-success btn-sm ms-2" @onclick="SaveChangesAsync">
+                    Zapisz
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public PatientResponse? Patient { get; set; }
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+    [Parameter]
+    public EventCallback<PatientResponse> PatientChanged { get; set; }
+
+    private bool _isEditing;
+
+    private string? _firstName;
+    private string? _secondName;
+    private string? _lastName;
+    private string? _street;
+    private string? _houseNumber;
+    private string? _apartmentNumber;
+    
+    protected override void OnParametersSet()
+    {
+        if (Patient is null) return;
+        
+        _isEditing = false;
+        _firstName = Patient.FirstName;
+        _secondName = Patient.SecondName;
+        _lastName = Patient.LastName;
+        _street = Patient.Street;
+        _houseNumber = Patient.HouseNumber;
+        _apartmentNumber = Patient.ApartmentNumber;
+    }
+
+    private void ChangeEditState()
+    {
+        if (Patient is null) return;
+
+        _isEditing = !_isEditing;
+    }
+
+    private async Task SaveChangesAsync()
+    {
+        if (Patient is null) return;
+        
+        var nameChanged =
+            !string.Equals(Patient.FirstName, _firstName, StringComparison.Ordinal) ||
+            !string.Equals(Patient.SecondName, _secondName, StringComparison.Ordinal) ||
+            !string.Equals(Patient.LastName, _lastName, StringComparison.Ordinal);
+        
+        var addressChanged =
+            !string.Equals(Patient.Street, _street, StringComparison.Ordinal) ||
+            !string.Equals(Patient.HouseNumber, _houseNumber, StringComparison.Ordinal) ||
+            !string.Equals(Patient.ApartmentNumber, _apartmentNumber, StringComparison.Ordinal);
+
+        if (nameChanged)
+        {
+            var nameRequest = new PatientNameRequest(
+                _firstName!,
+                string.IsNullOrWhiteSpace(_secondName) ? null : _secondName,
+                _lastName!
+            );
+
+            await ApiClient.UpdatePatientNameAsync(Patient.Id, nameRequest);
+        }
+        
+        if (addressChanged)
+        {
+            var request = new PatientAddressRequest(
+                _street!, 
+                _houseNumber!, 
+                string.IsNullOrEmpty(_apartmentNumber) ? null : _apartmentNumber, 
+                Patient.PostalCode.Id
+            );
+            
+            await ApiClient.UpdatePatientAddressAsync(Patient.Id, request); 
+        }
+
+        var updated = Patient with
+        {
+            FirstName = _firstName!,
+            SecondName = string.IsNullOrWhiteSpace(_secondName) ? null : _secondName,
+            LastName = _lastName!,
+            Street = _street!,
+            HouseNumber = _houseNumber!,
+            ApartmentNumber = string.IsNullOrWhiteSpace(_apartmentNumber) ? null : _apartmentNumber,
+            PostalCode = Patient.PostalCode
+        };
+        Patient = updated; 
+        await PatientChanged.InvokeAsync(updated);
+    }
+
+    private async Task CloseCard()
+    {
+        await OnClose.InvokeAsync();
+    }
+}

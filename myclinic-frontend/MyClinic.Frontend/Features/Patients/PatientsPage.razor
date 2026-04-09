@@ -1,0 +1,181 @@
+@page "/patients"
+@using MyClinic.Frontend.Features.Common.Pagination
+@using MyClinic.Frontend.Features.Patients.Components
+@using MyClinic.Frontend.Features.Patients.DTOs
+@inject IPatientApiClient PatientApiClient
+
+<PageTitle>Pacjenci</PageTitle>
+
+<h3 class="mb-3">Pacjenci</h3>
+
+
+@if (_selectedPatient is not null)
+{
+    <PatientCard Patient="_selectedPatient"
+                 OnClose="ClearSelectedPatient"
+                 PatientChanged="OnPatientChanged"/>
+}
+@if (_isAdding)
+{
+    <AddPatientCard OnClose="DeactivateIsAdding" PatientAdded="OnPatientAdded"/>
+}
+<div class="d-flex mb-4">
+    <input class="form-control"
+           placeholder="Szukaj po imieniu, nazwisku lub PESEL"
+           @bind="_search"
+           @bind:event="oninput"/>
+
+    <button class="btn btn-primary ms-3"
+            @onclick="SearchPatients">
+        Szukaj
+    </button>
+
+    <button class="btn btn-primary ms-3"
+            @onclick="ClearSearch">
+        Wyczyść
+    </button>
+
+    <button class="btn btn-primary ms-3"
+            @onclick="ActivateIsAdding">
+        Dodaj
+    </button>
+</div>
+
+
+@if (_patients.Count > 0)
+{
+    <div class="table-responsive rounded border">
+        <table class="table table-striped table-hover mb-0">
+            <thead>
+            <tr>
+                <th>Imię</th>
+                <th>Drugie imię</th>
+                <th>Nazwisko</th>
+                <th>PESEL</th>
+                <th>Data ur.</th>
+                <th>Adres</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var p in _patients)
+            {
+                <tr @onclick="@(() => SelectPatient(p))"
+                    class=@(_selectedPatient == p ? "table-success" : "")
+                    style="cursor: pointer;">
+                    <td>@p.FirstName</td>
+                    <td>@(string.IsNullOrWhiteSpace(p.SecondName) ? "-" : p.SecondName)</td>
+                    <td>@p.LastName</td>
+                    <td>@p.Pesel</td>
+                    <td>@p.DateOfBirth.ToString("yyyy-MM-dd")</td>
+                    <td>
+                        @p.Street @p.HouseNumber@(string.IsNullOrWhiteSpace(p.ApartmentNumber) ? "" : "/" + p.ApartmentNumber)<br/>
+                        @p.PostalCode.Code @p.PostalCode.City
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mt-3">
+        <div>
+            Wyświetlono @(_patients.Count) z @_pager.TotalCount pacjentów.
+        </div>
+
+        <Pagination CurrentPage="_pager.Page"
+                    TotalPages="_pager.TotalPages"
+                    OnPageChanged="HandlePageChanged"/>
+
+    </div>
+}
+else if (!_isLoading)
+{
+    <p>Brak pacjentów.</p>
+}
+
+@code {
+    private List<PatientResponse> _patients = [];
+    private bool _isLoading = true;
+    private bool _isAdding = false;
+    private PatientResponse? _selectedPatient;
+    private string? _search = string.Empty;
+
+    private readonly PagedQuery _pager = new PagedQuery();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPatientsAsync();
+    }
+
+    private async Task LoadPatientsAsync()
+    {
+        _isLoading = true;
+        _selectedPatient = null;
+
+        try
+        {
+            var result = await PatientApiClient.GetPatientsAsync(_pager.Page, _pager.PageSize, _search);
+            _patients = result.Items;
+            _pager.SetTotal(result.TotalCount);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SearchPatients()
+    {
+        _pager.Reset();
+        await LoadPatientsAsync();
+    }
+
+    private async Task ClearSearch()
+    {
+        _search = string.Empty;
+        _pager.Reset();
+        await LoadPatientsAsync();
+    }
+
+    private void ActivateIsAdding()
+    {
+        _selectedPatient = null;
+        _isAdding = true;
+    }
+
+    private void DeactivateIsAdding()
+    {
+        _isAdding = false;
+    }
+
+    private async Task HandlePageChanged(int page)
+    {
+        _pager.Page = page;
+        await LoadPatientsAsync();
+    }
+
+    private void SelectPatient(PatientResponse patient)
+    {
+        _isAdding = false;
+        _selectedPatient = _selectedPatient == patient ? null : patient;
+    }
+
+    private void ClearSelectedPatient()
+    {
+        _selectedPatient = null;
+    }
+
+    private void OnPatientChanged(PatientResponse updated)
+    {
+        var index = _patients.FindIndex(p => p.Id == updated.Id);
+        if (index < 0) return;
+        _patients[index] = updated;
+        _selectedPatient = updated;
+    }
+
+    private async Task OnPatientAdded()
+    {
+        await LoadPatientsAsync();
+    }
+
+}

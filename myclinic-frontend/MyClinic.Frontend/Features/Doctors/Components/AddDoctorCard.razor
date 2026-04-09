@@ -1,0 +1,116 @@
+@using MyClinic.Frontend.Features.Doctors.DTOs
+@using MyClinic.Frontend.Features.Doctors.Services
+@using MyClinic.Frontend.Features.Specializations.DTOs
+@using MyClinic.Frontend.Features.Specializations.Services
+@inject IDoctorApiClient DoctorApiClient
+@inject ISpecializationApiClient SpecializationApiClient
+
+<div class="patient-card p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dodaj lekarza</h4>
+
+    <div class="mt-2">
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger py-2">@_error</div>
+        }
+
+        <dl class="row">
+            <dt class="col-sm-3">Tytuł</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_title"/>
+            </dd>
+            <dt class="col-sm-3">Imię</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_firstName"/>
+            </dd>
+            <dt class="col-sm-3">Drugie imię</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_secondName"/>
+            </dd>
+            <dt class="col-sm-3">Nazwisko</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_lastName"/>
+            </dd>
+            <dt class="col-sm-3">Nr licencji</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_licenseNumber"/>
+            </dd>
+            <dt class="col-sm-3">Specjalizacja</dt>
+            <dd class="col-sm-9">
+                <InputSelect class="form-control mb-1" @bind-Value="_specializationId">
+                    <option value="">-- wybierz --</option>
+                    @foreach (var s in _specializations)
+                    {
+                        <option value="@s.Id">@s.Name</option>
+                    }
+                </InputSelect>
+            </dd>
+        </dl>
+
+
+        <button class="btn btn-outline-success btn-sm" @onclick="SaveDoctor">
+            Zapisz
+        </button>
+        <button class="btn btn-outline-secondary btn-sm" @onclick="CloseCard">
+            Zamknij
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback DoctorAdded { get; set; }
+
+    private List<SpecializationResponse> _specializations = [];
+
+    private string? _error = null;
+
+    private string _title;
+    private string _firstName;
+    private string? _secondName;
+    private string _lastName;
+    private string _licenseNumber;
+    private Guid _specializationId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await SpecializationApiClient.GetAsync(page: 1, pageSize: 100);
+        _specializations = result.Items;
+    }
+
+    private async Task CloseCard()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task SaveDoctor()
+    {
+        _error = null;
+
+        var doctor = new CreateDoctorRequest(
+            _title,
+            _firstName,
+            _secondName,
+            _lastName,
+            _licenseNumber,
+            _specializationId
+        );
+
+        try
+        {
+            var result = await DoctorApiClient.CreateDoctorAsync(doctor);
+
+            await DoctorAdded.InvokeAsync();
+            await CloseCard();
+        }
+        catch
+        {
+            _error = "Błąd.";
+        }
+        finally
+        {
+        }
+    }
+
+}

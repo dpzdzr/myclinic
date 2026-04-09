@@ -1,0 +1,44 @@
+@using MyClinic.Frontend.Features.Availability.DTOs
+@using MyClinic.Frontend.Features.Common.Helpers
+
+@if (Rules.Count == 0)
+{
+    <p class="text-muted mb-0">Brak reguł.</p>
+}
+else
+{
+    <div class="list-group">
+        @foreach (var r in Rules)
+        {
+            <div class="list-group-item @(SelectedRule?.Id == r.Id ? "list-group-item-success" : "")"
+                 @onclick="@(() => OnRuleSelected.InvokeAsync(r))"
+                 style="cursor: pointer">
+                
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <strong>@DayOfWeekExtensions.ToPolish(r.Day)</strong>
+                        <span class="ms-2">@r.StartTime.ToString("HH\\:mm") - @r.EndTime.ToString("HH\\:mm")</span>
+                        <span class="ms-2 text-muted">czas wizyty: @r.SlotMinutes min</span>
+                        <div class="text-muted small">
+                            @r.StartDate.ToString("yyyy-MM-dd") - @r.EndDate.ToString("yyyy-MM-dd")
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (Footer is not null)
+{
+    <div>
+        @Footer
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AvailabilityRuleDto> Rules { get; set; } = [];
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public AvailabilityRuleDto? SelectedRule { get; set; }
+    [Parameter] public EventCallback<AvailabilityRuleDto> OnRuleSelected { get; set; }
+}

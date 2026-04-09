@@ -1,0 +1,70 @@
+@using MyClinic.Frontend.Features.Doctors.DTOs
+@using MyClinic.Frontend.Features.Doctors.Services
+@using MyClinic.Frontend.Features.Specializations.DTOs
+@inject IDoctorApiClient DoctorApiClient
+
+<div class="patient-card p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Usuń specjalizację</h4>
+    
+    @if (_loading)
+    {
+        <p>Ładowanie...</p>
+    }
+    else
+    {
+        <select class="form-select" @bind="_selectedId">
+            <option value="">-- wybierz --</option>
+            @foreach (var s in _specializations)
+            {
+                <option value="@s.Id">@s.Name</option>
+            }
+        </select>
+        
+        <div class="mt-2">
+            <button class="btn btn-outline-primary btn-sm ms" @onclick="Remove">
+                Usuń
+            </button>
+            <button class="btn btn-outline-primary btn-sm ms" @onclick="Close">
+                Anuluj
+            </button>
+        </div>
+    }
+    
+</div>
+
+@code {
+    [Parameter] public DoctorResponse Doctor { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnRemoved { get; set; }
+
+    private bool _loading = true;
+
+    private List<SpecializationResponse> _specializations = [];
+    private Guid? _selectedId;
+
+    protected override void OnInitialized()
+    {
+        try
+        {
+            _specializations = Doctor.Specialization.ToList();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task Close()
+    {
+       await OnClose.InvokeAsync();
+    }
+
+    private async Task Remove()
+    {
+        if (_selectedId is not Guid specializationId) return;
+
+        await DoctorApiClient.RemoveSpecializationAsync(Doctor.Id, specializationId);
+        await OnRemoved.InvokeAsync();
+    }
+
+}

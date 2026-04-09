@@ -1,0 +1,46 @@
+@if (TotalPages > 1)
+{
+    <nav aria-label="@AriaLabel">
+        <ul class="pagination mb-0">
+
+            <li class="page-item @(CurrentPage == 1 ? "disabled" : "")">
+                <button class="page-link" @onclick="GoToPrevious">Poprzednia</button>
+            </li>
+
+            @for (var i = 1; i <= TotalPages; i++)
+            {
+                var pageNumber = i;
+
+                <li class="page-item @(pageNumber == CurrentPage ? "active" : "")">
+                    <button class="page-link" @onclick="() => ChangePage(pageNumber)">
+                        @pageNumber
+                    </button>
+                </li>
+            }
+
+            <li class="page-item @(CurrentPage == TotalPages ? "disabled" : "")">
+                <button class="page-link" @onclick="GoToNext">Następna</button>
+            </li>
+        </ul>
+    </nav>
+}
+
+@code {
+    [Parameter] public int CurrentPage { get; set; }
+    [Parameter] public int TotalPages { get; set; }
+    [Parameter] public EventCallback<int> OnPageChanged { get; set; }      
+    [Parameter] public string AriaLabel { get; set; } = "Nawigacja po stronach";
+
+    private async Task ChangePage(int page)
+    {
+        if (page < 1 || page > TotalPages) return;
+
+        CurrentPage = page;
+
+        if (OnPageChanged.HasDelegate)
+            await OnPageChanged.InvokeAsync(page);
+    }
+
+    private Task GoToPrevious() => ChangePage(CurrentPage - 1);
+    private Task GoToNext() => ChangePage(CurrentPage + 1);
+}

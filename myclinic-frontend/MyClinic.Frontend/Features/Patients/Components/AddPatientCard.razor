@@ -1,0 +1,109 @@
+@using MyClinic.Frontend.Features.Patients.DTOs
+@using MyClinic.Frontend.Features.PostalCodes.DTOs
+@using MyClinic.Frontend.Features.PostalCodes.Services
+@inject IPatientApiClient PatientApiClient
+@inject IPostalCodeApiClient PostalCodeApiClient
+
+<div class="patient-card p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dodaj pacjenta</h4>
+
+    <div class="mt-2">
+
+        <dl class="row">
+            <dt class="col-sm-3">Imię</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_firstName" />
+            </dd>
+            <dt class="col-sm-3">Drugie imię</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_secondName" />
+            </dd>
+            <dt class="col-sm-3">Nazwisko</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_lastName" />
+            </dd>
+            <dt class="col-sm-3">Pesel</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_pesel" />
+            </dd>
+            <dt class="col-sm-3">Ulica</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_street" />
+            </dd>
+            <dt class="col-sm-3">Nr domu</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_houseNumber" />
+            </dd>
+            <dt class="col-sm-3">Nr mieszkania</dt>
+            <dd class="col-sm-9">
+                <InputText class="form-control mb-1" @bind-value="_apartmentNumber" />
+            </dd>
+            <dt class="col-sm-3">Kod pocztowy / Miasto</dt>
+            <dd class="col-sm-9">
+                <InputSelect class="form-control mb-1" @bind-Value="_postalCodeId">
+                    <option value="">-- wybierz --</option>
+                    @foreach (var pc in _postalCodes)
+                    {
+                        <option value="@pc.Id">@pc.Code - @pc.City</option>
+                    }
+                </InputSelect>
+            </dd>
+        </dl>
+
+
+        <button class="btn btn-outline-success btn-sm" @onclick="SavePatient">
+            Zapisz
+        </button>
+        <button class="btn btn-outline-secondary btn-sm" @onclick="CloseCard">
+            Zamknij
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+    [Parameter]
+    public EventCallback PatientAdded { get; set; }
+
+    private List<PostalCodeResponse> _postalCodes = [];
+
+    private string _firstName;
+    private string _secondName;
+    private string _lastName;
+    private string _pesel;
+    private string _street;
+    private string _houseNumber;
+    private string _apartmentNumber;
+    private Guid _postalCodeId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await PostalCodeApiClient.GetAsync(page: 1, pageSize: 100);
+        _postalCodes = result.Items;
+    }
+
+    private async Task CloseCard()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task SavePatient()
+    {
+        var patient = new CreatePatientRequest(
+        _firstName,
+        _secondName,
+        _lastName,
+        _pesel,
+        _street,
+        _houseNumber,
+        _apartmentNumber,
+        _postalCodeId
+        );
+
+        var result = await PatientApiClient.CreatePatientAsync(patient);
+
+        await PatientAdded.InvokeAsync();
+        await CloseCard();
+    }
+}

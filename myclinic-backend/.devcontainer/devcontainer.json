@@ -1,0 +1,19 @@
+{
+    "name": "dotnet-sdk",
+    "build": {
+        "dockerfile": "Dockerfile",
+        "context": ".."
+    },
+    "remoteUser": "vscode",
+    "customizations": {
+        "vscode": {
+            "extensions": ["ms-dotnettools.csdevkit", "albert.tabout"]
+        }
+    },
+    "containerEnv": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+    },
+    "runArgs": [
+        "--add-host=host.docker.internal:host-gateway"
+    ]
+}

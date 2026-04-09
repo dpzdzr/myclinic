@@ -1,0 +1,14 @@
+﻿@page "/"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<PageTitle>MyClinic</PageTitle>
+
+@code
+{
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Navigation.NavigateTo("/patients");
+    }
+}

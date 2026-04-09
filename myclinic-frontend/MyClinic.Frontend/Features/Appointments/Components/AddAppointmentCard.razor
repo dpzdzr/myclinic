@@ -1,0 +1,313 @@
+@using MyClinic.Frontend.Features.Appointments.DTOs
+@using MyClinic.Frontend.Features.Appointments.Services
+@using MyClinic.Frontend.Features.Common.Pagination
+@using MyClinic.Frontend.Features.Doctors.DTOs
+@using MyClinic.Frontend.Features.Doctors.Services
+@using MyClinic.Frontend.Features.Patients.DTOs
+@inject IAppointmentApiClient ApptApiClient
+@inject IDoctorApiClient DoctorApiClient
+@inject IPatientApiClient PatientApiClient
+
+<div class="p-3 border rounded shadow-sm mb-3">
+    <h4 class="mb-3">Dodaj wizytę</h4>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger py-2">@_error</div>
+    }
+
+    <dl class="row">
+        <dt class="col-sm-3">Pacjent</dt>
+        <dd class="col-sm-9">
+            <div class="card">
+                <div class="card-body">
+                    <div class="input-group mb-3">
+                        <input class="form-control"
+                               placeholder="Szukaj"
+                               @bind="_patientSearch"
+                               @bind:event="oninput"/>
+
+                        <button class="btn btn-primary"
+                                @onclick="SearchPatient">
+                            Szukaj
+                        </button>
+                    </div>
+
+                    @if (_patientSearched)
+                    {
+                        <div class="table-responsive rounded border">
+                            <table class="table table-hover table-striped mb-0">
+                                <thead>
+                                <tr>
+                                    <th>
+                                        Nazwisko
+                                    </th>
+                                    <th>
+                                        PESEL
+                                    </th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                @if (_patients.Any())
+                                {
+                                    @foreach (var patient in _patients)
+                                    {
+                                        <tr role="button"
+                                            @onclick="@(_ => SelectPatient(patient.Id))"
+                                            class="@(_selectedPatientId == patient.Id ? "table-success" : "")">
+                                            <td class="py-2">
+                                                @patient.FirstName @patient.LastName
+                                            </td>
+                                            <td class="py-2">
+                                                @patient.Pesel
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else if (_patientSearched)
+                                {
+                                    <tr>
+                                        <td colspan="2" class="text-center text-muted py-3">
+                                            Brak wyników.
+                                        </td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </dd>
+
+        <dt class="col-sm-3">Lekarz</dt>
+        <dd class="col-sm-9">
+            <div class="card">
+                <div class="card-body">
+                    <div class="input-group mb-3">
+                        <input class="form-control"
+                               placeholder="Szukaj"
+                               @bind="_doctorSearch"
+                               @bind:event="oninput"/>
+
+                        <button class="btn btn-primary"
+                                type="button"
+                                @onclick="SearchDoctor">
+                            Szukaj
+                        </button>
+                    </div>
+
+                    @if (_doctorSearched)
+                    {
+                        <div class="table-responsive rounded border">
+                            <table class="table table-hover table-striped mb-0">
+                                <thead>
+                                <tr>
+                                    <th>
+                                        Nazwisko
+                                    </th>
+                                    <th>
+                                        Numer licencji
+                                    </th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                @if (_doctors.Any())
+                                {
+                                    @foreach (var doctor in _doctors)
+                                    {
+                                        <tr role="button"
+                                            @onclick="@(_ => SelectDoctor(doctor.Id))"
+                                            class="@(_selectedDoctorId == doctor.Id ? "table-success" : "")">
+                                            <td class="py-2">
+                                                @doctor.Title @doctor.FirstName @doctor.LastName
+                                            </td>
+                                            <td class="py-2">
+                                                @doctor.LicenseNumber
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else if (_doctorSearched)
+                                {
+                                    <tr>
+                                        <td colspan="2" class="text-center text-muted py-3">
+                                            Brak wyników.
+                                        </td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </dd>
+
+        <dt class="col-sm-3">Data</dt>
+        <dd class="col-sm-9">
+            <div class="card">
+                <div class="card-body">
+                    @if (_selectedDoctorId is null)
+                    {
+                        <div class="text-muted">Wybierz lekarza, aby zobaczyć dostępne terminy.</div>
+                    }
+                    else
+                    {
+                        <div class="row g-2 align-items-end mb-3">
+                            <div class="col-md-4">
+                                <InputDate class="form-control"
+                                           @bind-value="_selectedDate"/>
+                            </div>
+
+                            <div class="col-md-4">
+                                <button class="btn btn-primary"
+                                        disabled="@_loadingSlots"
+                                        @onclick="LoadSlots">
+                                    Pokaż dostępne godziny
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (_slotsLoaded)
+                        {
+                            if (_slots.Count == 0)
+                            {
+                                <div class="text-muted">Brak wolnych terminów w tym dniu.</div>
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-wrap gap-2">
+                                    @foreach (var slot in _slots)
+                                    {
+                                        var isSelected = _selectedSlot == slot;
+                                        <button type="button"
+                                                class="btn @(isSelected ? "btn-success" : "btn-outline-secondary")"
+                                                @onclick="@(_ => SelectSlot(slot))">
+                                            @slot.Start.ToString("HH:mm") - @slot.End.ToString("HH:mm")
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        }
+                    }
+
+
+                </div>
+            </div>
+        </dd>
+
+        <div class="mt-4">
+            <button class="btn btn-outline-secondary"
+                    @onclick="CloseCard">
+                Anuluj
+            </button>
+            <button class="btn btn-outline-success"
+                    disabled="@(!IsReadyToAdd)"
+                    @onclick="CreateAppointment">
+                Zapisz
+            </button>
+
+        </div>
+
+    </dl>
+
+
+</div>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnApptAdded { get; set; }
+    private string? _error = null;
+
+    private List<DoctorResponse> _doctors = [];
+    private Guid? _selectedDoctorId = null;
+    private string? _doctorSearch = null;
+    private bool _doctorSearched = false;
+
+    private List<PatientResponse> _patients = [];
+    private Guid? _selectedPatientId = null;
+    private string? _patientSearch = null;
+    private bool _patientSearched = false;
+
+    private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Today);
+
+    private bool _loadingSlots = false;
+    private bool _slotsLoaded = false;
+    private SlotResponse? _selectedSlot = null;
+
+    private IReadOnlyList<SlotResponse> _slots = [];
+
+    private void SelectDoctor(Guid id) => _selectedDoctorId = id;
+    private void SelectPatient(Guid id) => _selectedPatientId = id;
+    private void SelectSlot(SlotResponse slot) => _selectedSlot = slot;
+
+    private async Task SearchPatient()
+    {
+        _selectedPatientId = null;
+        using var cts = new CancellationTokenSource();
+        _patients = (await PatientApiClient.GetPatientsAsync(1, 5, _patientSearch, cts.Token)).Items;
+        _patientSearched = true;
+    }
+
+    private async Task SearchDoctor()
+    {
+        _selectedDoctorId = null;
+        using var cts = new CancellationTokenSource();
+        _doctors = (await DoctorApiClient.GetDoctorsAsync(1, 5, _doctorSearch, cts.Token)).Items;
+        _doctorSearched = true;
+    }
+
+    private async Task LoadSlots()
+    {
+        if (_selectedDoctorId is not Guid doctorId) return;
+        _loadingSlots = true;
+        _selectedSlot = null;
+        try
+        {
+            using var cts = new CancellationTokenSource();
+
+            _slots = await DoctorApiClient.GetSlotsForDateAsync(doctorId, _selectedDate, cts.Token);
+            _slotsLoaded = true;
+        }
+        finally
+        {
+            _loadingSlots = false;
+        }
+    }
+
+    private async Task CreateAppointment()
+    {
+        _error = null;
+
+        if (_selectedDoctorId is not Guid doctorId ||
+            _selectedPatientId is not Guid patientId ||
+            _selectedSlot is not SlotResponse slot)
+            return;
+
+        var request = new CreateAppointmentRequest(doctorId, patientId, slot.Start, slot.End);
+
+        try
+        {
+            using var cts = new CancellationTokenSource();
+
+            await ApptApiClient.CreateAppointmentAsync(request, cts.Token);
+        }
+        catch
+        {
+            _error = "Błąd.";
+        }
+        finally
+        {
+            await OnApptAdded.InvokeAsync();
+        }
+    }
+
+    private bool IsReadyToAdd =>
+        _selectedDoctorId is not null &&
+        _selectedPatientId != null &&
+        _selectedSlot != null;
+
+    private async Task CloseCard() => await OnClose.InvokeAsync();
+
+}

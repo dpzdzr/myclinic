@@ -1,0 +1,16 @@
+{
+    "name": "myclinic_frontend",
+    "build":{
+        "dockerfile": "Dockerfile",
+        "context": ".."
+    },
+    "remoteUser": "vscode",
+    "customizations":{
+        "vscode":        {
+            "extensions": ["ms-dotnettools.csdevkit", "albert.tabout"]
+        }
+    },
+    "runArgs":[
+        "--add-host=host.docker.internal:host-gateway"
+    ]
+}

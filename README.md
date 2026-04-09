@@ -1,0 +1,3 @@
+The aim of this engineering thesis is to design and implement an application supporting the management of a medical clinic. The application focuses on improving patient service, organizing the work of medical staff, and managing administrative data.
+
+The application was developed using .NET technology with ASP.NET Core as the server-side framework and a REST API architecture. The client layer is implemented as a web application using Blazor technology. A relational PostgreSQL database is used for data storage, with access handled through Entity Framework Core. The application’s runtime environment was containerized using Docker technology, ensuring scalability and ease of deployment.
